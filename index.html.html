@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SambaFlow 3.0 - Revenue & Distribuição</title>
+    
+    <!-- Fonts & Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- PDF Generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <style>
+        :root {
+            --primary: #4E342E;
+            --primary-light: #795548;
+            --secondary: #D7CCC8;
+            --secondary-light: #EFEBE9;
+            --bg: #FAFAFA;
+            --white: #FFFFFF;
+            --text: #2D2D2D;
+            --danger: #ef5350;
+            --shadow: 0 4px 20px rgba(78, 52, 46, 0.1);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; outline: none; }
+        body { font-family: 'Poppins', sans-serif; background-color: var(--bg); color: var(--text); }
+
+        /* --- Header --- */
+        header {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: var(--white);
+            padding: 1.5rem 2rem;
+            text-align: center;
+            box-shadow: var(--shadow);
+        }
+
+        .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; padding-bottom: 100px; }
+
+        /* --- Editor Styles --- */
+        .card {
+            background: var(--white);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: var(--shadow);
+            border-left: 5px solid var(--primary);
+        }
+        
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+        .input-group label { display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 0.5rem; }
+        .input-group input, .input-group textarea, .input-group select {
+            width: 100%; padding: 0.8rem; border: 1px solid #e0e0e0; border-radius: 8px; font-family: 'Poppins', sans-serif;
+        }
+
+        /* --- Buttons --- */
+        .btn { padding: 0.8rem 1.5rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 500; transition: 0.3s; display: inline-flex; align-items: center; gap: 8px; }
+        .btn-primary { background: var(--primary); color: var(--white); }
+        .btn-secondary { background: var(--secondary); color: var(--primary); }
+        .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+
+        /* --- ORGANOGRAMA CANVAS (Visual Engine) --- */
+        #org-canvas-container {
+            position: relative;
+            width: 100%;
+            height: 600px; /* Altura fixa para scroll */
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.05);
+            border: 1px solid #ddd;
+            overflow: hidden; /* Scroll acontece no parent se necessário, mas aqui queremos limitar */
+            margin-bottom: 2rem;
+            cursor: grab;
+        }
+
+        #svg-lines {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 1;
+            pointer-events: none; /* Deixa clicar nos cards através das linhas */
+        }
+
+        .org-node {
+            position: absolute;
+            z-index: 2;
+            background: var(--white);
+            border: 1px solid var(--secondary);
+            border-top: 4px solid var(--primary);
+            border-radius: 8px;
+            padding: 15px;
+            width: 220px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            cursor: grab;
+            user-select: none;
+            transition: box-shadow 0.2s, transform 0.1s;
+        }
+
+        .org-node:active { cursor: grabbing; box-shadow: 0 8px 20px rgba(0,0,0,0.2); z-index: 10; }
+        
+        .node-title { font-weight: 700; color: var(--primary); font-size: 0.95rem; margin-bottom: 5px; }
+        .node-name { font-size: 0.85rem; color: #555; background: #eee; padding: 2px 6px; border-radius: 4px; display: inline-block; margin-bottom: 8px; }
+        
+        /* Resumo de texto no card */
+        .node-summary { 
+            font-size: 0.8rem; color: #666; 
+            display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        
+        .node-more-btn {
+            font-size: 0.75rem; color: var(--primary); text-decoration: underline; cursor: pointer; margin-top: 8px; display: block;
+        }
+
+        /* --- MODAL --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); z-index: 1000;
+            display: none; justify-content: center; align-items: center;
+            opacity: 0; transition: opacity 0.3s;
+        }
+        .modal-overlay.active { display: flex; opacity: 1; }
+
+        .modal-content {
+            background: #fff; padding: 2rem; border-radius: 12px;
+            width: 90%; max-width: 600px; max-height: 80vh; overflow-y: auto;
+            position: relative; box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            border-top: 5px solid var(--primary);
+        }
+
+        .modal-close { position: absolute; top: 15px; right: 15px; background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #999; }
+        .modal-section { margin-bottom: 1.5rem; }
+        .modal-label { font-size: 0.85rem; font-weight: bold; color: var(--primary); text-transform: uppercase; letter-spacing: 0.5px; }
+        .modal-text { font-size: 1rem; color: #333; margin-top: 5px; white-space: pre-wrap; }
+
+        /* --- REPORT AREA (For Print) --- */
+        #report-list { display: none; } /* Só aparece na impressão ou exportação */
+        .report-item { margin-bottom: 2rem; page-break-inside: avoid; border-bottom: 1px dashed #ccc; padding-bottom: 1rem; }
+
+        /* --- PRINT MEDIA QUERIES --- */
+        @media print {
+            body { background: white; -webkit-print-color-adjust: exact; }
+            header, .toolbar, .fab-container, #editor-section { display: none !important; }
+            #result-section { display: block !important; }
+            
+            #org-canvas-container {
+                height: auto; 
+                min-height: 500px;
+                border: none;
+                box-shadow: none;
+                /* Na impressão, tentamos capturar o canvas, mas o melhor é a lista detalhada */
+            }
+
+            /* Forçar exibição da lista detalhada */
+            #report-list { display: block; margin-top: 2rem; }
+            
+            .modal-overlay { display: none !important; }
+            .card, .org-node { box-shadow: none; border: 1px solid #ccc; }
+        }
+
+        /* Auto-hide helper */
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1><i class="fa-solid fa-sitemap"></i> SambaFlow 3.0</h1>
+        <p>Organograma Interativo & Fluxo de Processos</p>
+    </header>
+
+    <div class="container">
+        
+        <!-- EDITOR SECTION -->
+        <div id="editor-section">
+            <div class="toolbar">
+                <h2 style="color: var(--primary);">1. Configuração da Equipe</h2>
+                <button class="btn btn-secondary" onclick="addRole()">
+                    <i class="fa-solid fa-plus"></i> Novo Cargo
+                </button>
+            </div>
+            <div id="roles-container"></div>
+            <div class="toolbar" style="justify-content: flex-end; margin-top: 2rem;">
+                <button class="btn btn-primary" onclick="generateVisuals()">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Gerar Visualização
+                </button>
+            </div>
+        </div>
+
+        <!-- VISUAL SECTION -->
+        <div id="result-section" class="hidden">
+            <div class="toolbar">
+                <button class="btn btn-secondary" onclick="toggleView('editor')">
+                    <i class="fa-solid fa-pen-to-square"></i> Editar Dados
+                </button>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn btn-secondary" onclick="autoLayout()">
+                        <i class="fa-solid fa-rotate"></i> Resetar Layout
+                    </button>
+                    <button class="btn btn-primary" onclick="exportPDF()">
+                        <i class="fa-solid fa-print"></i> Salvar PDF
+                    </button>
+                </div>
+            </div>
+
+            <!-- Canvas Interativo -->
+            <h3 style="margin-bottom: 10px; color: var(--primary);">Organograma (Arraste para organizar)</h3>
+            <div id="org-canvas-container">
+                <svg id="svg-lines"></svg>
+                <div id="nodes-layer"></div>
+            </div>
+
+            <!-- Relatório Detalhado (Visível no PDF e abaixo do canvas) -->
+            <div id="report-container">
+                <h3 style="margin: 2rem 0 1rem 0; color: var(--primary);">Detalhamento de Rotinas</h3>
+                <div id="report-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL -->
+    <div class="modal-overlay" id="detail-modal">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+            <h2 id="modal-title" style="color: var(--primary); margin-bottom: 0.5rem;">Título</h2>
+            <div style="background: var(--secondary-light); padding: 5px 10px; border-radius: 4px; display: inline-block; margin-bottom: 1.5rem;" id="modal-name">Nome</div>
+            
+            <div class="modal-section">
+                <div class="modal-label"><i class="fa-solid fa-list-check"></i> Atividades & Rotinas</div>
+                <div class="modal-text" id="modal-activities"></div>
+            </div>
+
+            <div class="modal-section">
+                <div class="modal-label"><i class="fa-solid fa-scale-balanced"></i> Autonomia</div>
+                <div class="modal-text" id="modal-autonomy"></div>
+            </div>
+            
+            <div class="modal-section">
+                <div class="modal-label"><i class="fa-solid fa-weight-hanging"></i> Responsabilidades</div>
+                <div class="modal-text" id="modal-responsibilities"></div>
+            </div>
+
+            <div class="modal-section">
+                <div class="modal-label"><i class="fa-solid fa-chart-line"></i> KPIs</div>
+                <div class="modal-text" id="modal-kpis"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. ESTADO DOS DADOS ---
+        let roles = [
+            { id: 1, title: "Diretoria", name: "Diretor Comercial", parent: null, activities: "Aprovação de Budget.\nDefinição Estratégica.\nExpansão.", autonomy: "Total", responsibilities: "Resultados Macro.", kpis: "EBITDA" },
+            { id: 2, title: "Coordenadora RM", name: "Maria Silva", parent: 1, activities: "Gestão da equipe.\nValidação de Tarifas.\nReuniões de Forecast.", autonomy: "Alta", responsibilities: "Metas de RevPAR.", kpis: "RevPAR, RGI" },
+            { id: 3, title: "Analista Sr", name: "João Souza", parent: 2, activities: "Análise de Pick-up.\nFlutuação Tarifária.\nRelatórios Diários.", autonomy: "Média", responsibilities: "Ocupação e Diária Média.", kpis: "ADR, Occ%" },
+            { id: 4, title: "Assistente", name: "Ana Lima", parent: 2, activities: "Cadastro de Reservas.\nAtualização de OTAs.\nSuporte telefônico.", autonomy: "Baixa", responsibilities: "Operacional de canais.", kpis: "Erros Zero" }
+        ];
+
+        // --- 2. RENDERIZAÇÃO DO EDITOR ---
+        function renderEditor() {
+            const container = document.getElementById('roles-container');
+            container.innerHTML = '';
+            
+            roles.forEach((role, index) => {
+                let options = `<option value="">Sem chefe (Topo)</option>`;
+                roles.forEach(r => {
+                    if(r.id !== role.id) {
+                        options += `<option value="${r.id}" ${role.parent == r.id ? 'selected' : ''}>Reporta a: ${r.title}</option>`;
+                    }
+                });
+
+                container.innerHTML += `
+                    <div class="card">
+                        <div class="toolbar">
+                            <h4 style="color:var(--primary)">Cargo #${index + 1}</h4>
+                            <button class="btn btn-danger" style="padding: 5px 10px;" onclick="removeRole(${index})"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                        <div class="form-grid">
+                            <div class="input-group">
+                                <label>Cargo</label>
+                                <input type="text" value="${role.title}" onchange="updateData(${index}, 'title', this.value)">
+                            </div>
+                            <div class="input-group">
+                                <label>Nome do Colaborador</label>
+                                <input type="text" value="${role.name || ''}" onchange="updateData(${index}, 'name', this.value)">
+                            </div>
+                            <div class="input-group">
+                                <label>Hierarquia</label>
+                                <select onchange="updateData(${index}, 'parent', this.value)">${options}</select>
+                            </div>
+                            <div class="input-group">
+                                <label>Autonomia</label>
+                                <input type="text" value="${role.autonomy}" onchange="updateData(${index}, 'autonomy', this.value)">
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-top: 1rem;">
+                            <div class="input-group">
+                                <label>Atividades (Rotinas)</label>
+                                <textarea rows="3" onchange="updateData(${index}, 'activities', this.value)">${role.activities}</textarea>
+                            </div>
+                            <div class="input-group">
+                                <label>Responsabilidades & KPIs</label>
+                                <textarea rows="3" onchange="updateData(${index}, 'responsibilities', this.value)">${role.responsibilities}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function updateData(index, field, value) {
+            if(field === 'parent') value = value ? parseInt(value) : null;
+            roles[index][field] = value;
+            if(field === 'title') renderEditor(); // Atualiza dropdowns
+        }
+
+        function addRole() {
+            const newId = roles.length ? Math.max(...roles.map(r => r.id)) + 1 : 1;
+            roles.push({ id: newId, title: "Novo Cargo", parent: roles[0]?.id || null, activities: "", autonomy: "", responsibilities: "" });
+            renderEditor();
+        }
+
+        function removeRole(index) {
+            if(confirm('Remover cargo?')) {
+                const id = roles[index].id;
+                roles.splice(index, 1);
+                roles.forEach(r => { if(r.parent === id) r.parent = null; });
+                renderEditor();
+            }
+        }
+
+        function toggleView(view) {
+            document.getElementById('editor-section').classList.toggle('hidden', view !== 'editor');
+            document.getElementById('result-section').classList.toggle('hidden', view !== 'result');
+            if(view === 'result') setTimeout(autoLayout, 100); // Garante renderização inicial
+        }
+
+        // --- 3. ENGINE VISUAL DO ORGANOGRAMA (Custom Drag & Drop) ---
+        
+        let nodeElements = {}; // Cache de elementos DOM
+        let isDragging = false;
+        let currentDrag = null;
+        let offset = { x: 0, y: 0 };
+
+        function generateVisuals() {
+            toggleView('result');
+            const canvas = document.getElementById('nodes-layer');
+            const reportList = document.getElementById('report-list');
+            canvas.innerHTML = '';
+            reportList.innerHTML = '';
+            nodeElements = {};
+
+            // Criar Nós (Nodes)
+            roles.forEach(role => {
+                // 1. Cria Elemento Visual
+                const el = document.createElement('div');
+                el.className = 'org-node';
+                el.id = `node-${role.id}`;
+                el.dataset.id = role.id;
+                
+                // Truncar texto para resumo
+                const shortActivity = role.activities.length > 60 ? role.activities.substring(0, 60) + "..." : role.activities;
+
+                el.innerHTML = `
+                    <div class="node-title">${role.title}</div>
+                    ${role.name ? `<div class="node-name">${role.name}</div>` : ''}
+                    <div class="node-summary">${shortActivity || '<i>Sem descrição</i>'}</div>
+                    <div class="node-more-btn" onclick="openModal(${role.id})"><i class="fa-solid fa-eye"></i> Ver detalhes</div>
+                `;
+
+                // Eventos de Drag
+                el.addEventListener('mousedown', startDrag);
+                
+                canvas.appendChild(el);
+                nodeElements[role.id] = el;
+
+                // 2. Prepara Relatório de Impressão (Texto Completo)
+                reportList.innerHTML += `
+                    <div class="report-item">
+                        <h4 style="color:var(--primary); margin-bottom:5px;">${role.title} <small style="color:#666; font-weight:400;">(${role.name || 'Vago'})</small></h4>
+                        <p><strong>Atividades:</strong><br> ${role.activities.replace(/\n/g, '<br>')}</p>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; font-size:0.9rem;">
+                            <div><strong>Autonomia:</strong> ${role.autonomy}</div>
+                            <div><strong>Responsabilidades:</strong> ${role.responsibilities}</div>
+                            <div><strong>KPIs:</strong> ${role.kpis || '-'}</div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            // Adiciona listener global de mouse move
+            document.getElementById('org-canvas-container').addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', endDrag);
+
+            autoLayout(); // Posicionamento inicial
+        }
+
+        // Algoritmo simples de árvore para layout inicial
+        function autoLayout() {
+            const width = document.getElementById('org-canvas-container').offsetWidth;
+            const startX = width / 2 - 110; // Centro
+            const startY = 30;
+            const levelHeight = 160;
+
+            // Agrupar por níveis
+            let levels = {};
+            
+            // Função recursiva para determinar nível
+            const getLevel = (id, lvl) => {
+                if(!levels[lvl]) levels[lvl] = [];
+                levels[lvl].push(id);
+                // Achar filhos
+                roles.filter(r => r.parent === id).forEach(child => getLevel(child.id, lvl + 1));
+            };
+
+            // Começar pelos raízes (sem parent)
+            const roots = roles.filter(r => !r.parent);
+            roots.forEach(r => getLevel(r.id, 0));
+
+            // Aplicar posições
+            Object.keys(levels).forEach(lvl => {
+                const ids = levels[lvl];
+                const rowWidth = ids.length * 240; // 220 width + 20 gap
+                let currentX = (width - rowWidth) / 2;
+                
+                ids.forEach(id => {
+                    const el = nodeElements[id];
+                    el.style.left = `${currentX}px`;
+                    el.style.top = `${startY + (lvl * levelHeight)}px`;
+                    currentX += 240;
+                });
+            });
+
+            drawLines();
+        }
+
+        // --- 4. SISTEMA DE DRAG & DROP & LINHAS SVG ---
+
+        function startDrag(e) {
+            // Se clicou no botão "ver detalhes", não arrasta
+            if(e.target.classList.contains('node-more-btn') || e.target.closest('.node-more-btn')) return;
+
+            isDragging = true;
+            currentDrag = e.currentTarget;
+            
+            // Calcular offset do mouse em relação ao elemento
+            const rect = currentDrag.getBoundingClientRect();
+            const containerRect = document.getElementById('org-canvas-container').getBoundingClientRect();
+            
+            offset.x = e.clientX - rect.left;
+            offset.y = e.clientY - rect.top;
+            
+            currentDrag.style.zIndex = 100;
+        }
+
+        function drag(e) {
+            if (!isDragging || !currentDrag) return;
+            e.preventDefault();
+
+            const container = document.getElementById('org-canvas-container');
+            const containerRect = container.getBoundingClientRect();
+            
+            let x = e.clientX - containerRect.left - offset.x;
+            let y = e.clientY - containerRect.top - offset.y;
+
+            // Limites básicos
+            x = Math.max(0, Math.min(x, container.offsetWidth - 220));
+            y = Math.max(0, Math.min(y, container.offsetHeight - 100));
+
+            currentDrag.style.left = `${x}px`;
+            currentDrag.style.top = `${y}px`;
+
+            drawLines(); // Redesenha linhas em tempo real
+        }
+
+        function endDrag() {
+            if(currentDrag) currentDrag.style.zIndex = "";
+            isDragging = false;
+            currentDrag = null;
+        }
+
+        function drawLines() {
+            const svg = document.getElementById('svg-lines');
+            svg.innerHTML = ''; // Limpa linhas antigas
+
+            roles.forEach(role => {
+                if (role.parent !== null && nodeElements[role.parent] && nodeElements[role.id]) {
+                    const parentEl = nodeElements[role.parent];
+                    const childEl = nodeElements[role.id];
+
+                    const pRect = parentEl.getBoundingClientRect();
+                    const cRect = childEl.getBoundingClientRect();
+                    const contRect = document.getElementById('org-canvas-container').getBoundingClientRect();
+
+                    // Coordenadas relativas ao container
+                    const pX = (pRect.left - contRect.left) + (pRect.width / 2);
+                    const pY = (pRect.top - contRect.top) + pRect.height; // Fundo do pai
+                    
+                    const cX = (cRect.left - contRect.left) + (cRect.width / 2);
+                    const cY = (cRect.top - contRect.top); // Topo do filho
+
+                    // Criar Curva Bezier
+                    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    // Curva S suave
+                    const d = `M ${pX} ${pY} C ${pX} ${pY + 40}, ${cX} ${cY - 40}, ${cX} ${cY}`;
+                    
+                    path.setAttribute("d", d);
+                    path.setAttribute("stroke", "#795548");
+                    path.setAttribute("stroke-width", "2");
+                    path.setAttribute("fill", "none");
+                    
+                    svg.appendChild(path);
+                }
+            });
+        }
+
+        // --- 5. MODAL LOGIC ---
+        function openModal(id) {
+            const role = roles.find(r => r.id === id);
+            if(!role) return;
+
+            document.getElementById('modal-title').innerText = role.title;
+            document.getElementById('modal-name').innerText = role.name || "Vago";
+            document.getElementById('modal-activities').innerText = role.activities || "-";
+            document.getElementById('modal-autonomy').innerText = role.autonomy || "-";
+            document.getElementById('modal-responsibilities').innerText = role.responsibilities || "-";
+            document.getElementById('modal-kpis').innerText = role.kpis || "-";
+
+            document.getElementById('detail-modal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('detail-modal').classList.remove('active');
+        }
+
+        // Fechar ao clicar fora
+        document.getElementById('detail-modal').addEventListener('click', (e) => {
+            if(e.target === document.getElementById('detail-modal')) closeModal();
+        });
+
+        // --- 6. EXPORTAÇÃO PDF RESPONSIVA ---
+        function exportPDF() {
+            const element = document.getElementById('result-section');
+            const reportList = document.getElementById('report-list');
+            
+            // Torna a lista de relatório visível para o PDF
+            reportList.style.display = 'block';
+            
+            const opt = {
+                margin:       10,
+                filename:     'SambaFlow_Organograma.pdf',
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true }, // Alta resolução
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
+            };
+
+            html2pdf().set(opt).from(element).save().then(() => {
+                // Esconde a lista novamente após gerar
+                reportList.style.display = '';
+            });
+        }
+
+        // Inicialização
+        document.addEventListener('DOMContentLoaded', renderEditor);
+
+    </script>
+</body>
+</html>
